@@ -6,6 +6,7 @@ import esutil
 from .fgcmUtilities import zpFlagDict
 from .fgcmUtilities import expFlagDict
 from .fgcmUtilities import Cheb2dField
+from .fgcmUtilities import computeCCDSecZenith
 from .fgcmUtilities import dataBinner, scipy_histogram
 from .fgcmUtilities import makeFigure, putButlerFigure
 
@@ -311,25 +312,7 @@ class FgcmZeropoints(object):
         ## FIXME: will probably need some sort of rotation information at some point
 
         # need secZenith for each exp/ccd pair
-        deltaRA = np.zeros(zpStruct.size)
-        deltaDec = np.zeros(zpStruct.size)
-        values, counts, inds = scipy_histogram(zpExpIndex)
-        ok, = np.where(counts > 0)
-        for i in ok:
-            i1a = inds[values[i]][0]
-            # rot = self.fgcmPars.expTelRot[zpExpIndex[i1a[0]]]
-            # ccdIndex = zpCCDIndex[i1a]
-
-            deltaMapper = self.focalPlaneProjector(int(self.fgcmPars.expTelRot[zpExpIndex[i1a[0]]]))
-            deltaRA[i1a] = deltaMapper['delta_ra_cent'][zpCCDIndex[i1a]]
-            deltaDec[i1a] = deltaMapper['delta_dec_cent'][zpCCDIndex[i1a]]
-
-        ccdHA = (self.fgcmPars.expTelHA[zpExpIndex] -
-                 np.radians(deltaRA[zpCCDIndex])*np.cos(self.fgcmPars.expTelDec[zpExpIndex]))
-        ccdDec = (self.fgcmPars.expTelDec[zpExpIndex] +
-                  np.radians(deltaDec[zpCCDIndex]))
-        ccdSecZenith = 1./(np.sin(ccdDec) * self.fgcmPars.sinLatitude +
-                           np.cos(ccdDec) * self.fgcmPars.cosLatitude * np.cos(ccdHA))
+        ccdSecZenith = computeCCDSecZenith(self.focalPlaneProjector, self.fgcmPars, zpExpIndex, zpCCDIndex)
 
         # and do the LUT lookups
         lutIndices = self.fgcmLUT.getIndices(self.fgcmPars.expLUTFilterIndex[zpExpIndex],
