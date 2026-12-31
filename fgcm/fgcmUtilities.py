@@ -1108,3 +1108,59 @@ def scipy_histogram(values):
         counts[i] = len(value[0])
 
     return np.asarray(list(inds.keys())), counts, inds
+
+
+def computeCCDSecZenith(focalPlaneProjector, fgcmPars, expIndex, ccdIndex):
+    """Compute the secant of the zenith distance of the center of CCDs.
+
+    Parameters
+    ----------
+    focalPlaneProjector : callable
+        Function of the rotation angle in degrees (`int`) that returns the
+        offsets of the CCDs from the boresight, ``delta_ra_cent`` and
+        ``delta_dec_cent``, in degrees. The offsets are those of a boresight
+        on the equator, so they are angles on the sky.
+    fgcmPars : `fgcmParameters`
+        Object with the rotation, hour angle and declination of the
+        telescope for each exposure, and the latitude.
+    expIndex : `np.ndarray`
+        Index of the exposure for each pair of exposure and CCD.
+    ccdIndex : `np.ndarray`
+        Index of the CCD for each pair of exposure and CCD.
+
+    Returns
+    -------
+    secZenith : `np.ndarray`
+        Secant of the zenith distance for each pair.
+    """
+    deltaRA = np.zeros(expIndex.size)
+    deltaDec = np.zeros(expIndex.size)
+    values, counts, inds = scipy_histogram(expIndex)
+    ok, = np.where(counts > 0)
+    for i in ok:
+        i1a = inds[values[i]][0]
+
+        deltaMapper = focalPlaneProjector(int(fgcmPars.expTelRot[expIndex[i1a[0]]]))
+        deltaRA[i1a] = deltaMapper['delta_ra_cent'][ccdIndex[i1a]]
+        deltaDec[i1a] = deltaMapper['delta_dec_cent'][ccdIndex[i1a]]
+
+    # The position of the CCD relative to a boresight on the equator at the
+    # origin of right ascension.
+    ra = np.radians(deltaRA)
+    dec = np.radians(deltaDec)
+    x = np.cos(dec)*np.cos(ra)
+    y = np.cos(dec)*np.sin(ra)
+    z = np.sin(dec)
+
+    # Move the boresight to the declination of the telescope. Then z is the
+    # sine of the declination of the CCD, and x and y are the cosine of it times
+    # the cosine and sine of the offset in right ascension.
+    sinTelDec = np.sin(fgcmPars.expTelDec[expIndex])
+    cosTelDec = np.cos(fgcmPars.expTelDec[expIndex])
+    x, z = x*cosTelDec - z*sinTelDec, x*sinTelDec + z*cosTelDec
+
+    # The hour angle of the CCD is that of the telescope minus the offset in
+    # right ascension.
+    telHA = fgcmPars.expTelHA[expIndex]
+    return 1./(z*fgcmPars.sinLatitude +
+               (x*np.cos(telHA) + y*np.sin(telHA))*fgcmPars.cosLatitude)
